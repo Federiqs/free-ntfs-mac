@@ -21,7 +21,10 @@ If you use an earlier version, run `install.sh` again, then
 - `ntfs-mount` and `ntfs-unmount` return an error status when they fail.
 - All messages are in English.
 - New `tests/run.sh`, and automatic checks on GitHub.
-- Checked with ntfs-3g and FUSE-T on disk images, not yet on a real drive.
+- Checked on a real 2TB USB drive (Apple silicon, macOS 27.2): mounted by
+  `ntfs-autowatch`, 62 files written, unmounted with `ntfs-unmount`, then read
+  back identical through macOS's own NTFS driver. Hibernation and Fast Startup
+  were checked on disk images only.
 
 ## Unreleased — FreeNTFS menu-bar app (`gui/`)
 

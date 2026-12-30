@@ -126,7 +126,8 @@ that attempt.
 
 Every one of these was checked two ways: the app's own banner, and an
 independent command (`mount`, `ls /Library/LaunchDaemons`) run outside the
-app. These live checks were made with the scripts as they were before 0.3.0.
+app. These live checks were made with the scripts as they were before 0.3.0;
+since then only the scripts were checked again on a real drive.
 
 ## Not in this first version
 

@@ -61,7 +61,8 @@ ready-made app, there are good ones, such as
 
 ## Requirements
 
-- macOS on Apple Silicon or Intel (tested on macOS 26 "Tahoe")
+- macOS on Apple Silicon or Intel (tested on Apple Silicon with macOS 26 and
+  27; on Intel only the automatic tests have run)
 - [Xcode Command Line Tools](https://developer.apple.com/xcode/) (`xcode-select --install`)
 - [Homebrew](https://brew.sh)
 
