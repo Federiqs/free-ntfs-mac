@@ -8,8 +8,8 @@
 # Needs Xcode (or the Command Line Tools with a Swift 5.9+ toolchain).
 # The app bundles a copy of install.sh, bin/ and patches/ from this checkout,
 # so its "Run install.sh" button installs exactly the scripts it was built
-# with. The result is ad-hoc signed: fine on the Mac that built it; another
-# Mac's Gatekeeper will want a right-click → Open the first time.
+# with. The result is ad-hoc signed, for the Mac that built it; macOS blocks
+# it if downloaded on another one.
 
 set -euo pipefail
 

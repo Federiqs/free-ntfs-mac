@@ -9,12 +9,12 @@ public struct InstallStatus: Equatable {
     public var ntfs3gVersion: String?
     public var missingTools: [String]
     /// nil when ntfs-mount isn't installed or doesn't look like ours.
-    public var mountScriptHasMountPointFix: Bool?
+    public var mountScriptIsCurrent: Bool?
     /// Installed scripts whose bytes differ from the copy bundled in the app.
     public var scriptsDifferingFromBundle: [String]
 
     public init(xcodeCommandLineTools: Bool, homebrewPath: String?, fuseT: Bool, ntfs3gRuns: Bool,
-                ntfs3gVersion: String?, missingTools: [String], mountScriptHasMountPointFix: Bool?,
+                ntfs3gVersion: String?, missingTools: [String], mountScriptIsCurrent: Bool?,
                 scriptsDifferingFromBundle: [String]) {
         self.xcodeCommandLineTools = xcodeCommandLineTools
         self.homebrewPath = homebrewPath
@@ -22,7 +22,7 @@ public struct InstallStatus: Equatable {
         self.ntfs3gRuns = ntfs3gRuns
         self.ntfs3gVersion = ntfs3gVersion
         self.missingTools = missingTools
-        self.mountScriptHasMountPointFix = mountScriptHasMountPointFix
+        self.mountScriptIsCurrent = mountScriptIsCurrent
         self.scriptsDifferingFromBundle = scriptsDifferingFromBundle
     }
 
@@ -33,14 +33,14 @@ public struct InstallStatus: Equatable {
 }
 
 public enum InstallInspector {
-    /// True if bin/ntfs-mount creates the mount point after unmounting macOS's
-    /// read-only mount (the 0.2.1 fix). Up to 0.2.0 it did `mkdir` first and
-    /// every mount made while the native mount was present failed — which is
-    /// always the case for the daemon. nil if the markers aren't found.
-    public static func hasMountPointFix(_ script: String) -> Bool? {
+    /// True if this ntfs-mount has the 0.2.1 mount-point fix (mkdir after
+    /// unmounting macOS's read-only mount) and the 0.3.0 safety fixes (it no
+    /// longer clears the journal of volumes Windows left unsafe). nil if it
+    /// doesn't look like ours.
+    public static func isCurrentMountScript(_ script: String) -> Bool? {
         guard let unmount = script.range(of: "diskutil unmount \"$device\""),
               let mkdir = script.range(of: "mkdir -p \"$mountpoint\"") else { return nil }
-        return mkdir.lowerBound > unmount.lowerBound
+        return mkdir.lowerBound > unmount.lowerBound && script.contains("Metadata kept in Windows cache")
     }
 
     /// Blocking (runs xcode-select and ntfs-3g --version).
@@ -64,7 +64,7 @@ public enum InstallInspector {
         }
 
         let installedMount = try? String(contentsOfFile: Paths.ntfsMount, encoding: .utf8)
-        let fix = installedMount.flatMap(hasMountPointFix)
+        let fix = installedMount.flatMap(isCurrentMountScript)
 
         var differing: [String] = []
         if let bundled = bundledCLI?.appendingPathComponent("bin") {
@@ -77,7 +77,7 @@ public enum InstallInspector {
 
         return InstallStatus(xcodeCommandLineTools: clt, homebrewPath: brew, fuseT: fuseT,
                              ntfs3gRuns: runs, ntfs3gVersion: version, missingTools: missing,
-                             mountScriptHasMountPointFix: fix,
+                             mountScriptIsCurrent: fix,
                              scriptsDifferingFromBundle: differing)
     }
 }

@@ -88,7 +88,12 @@ public struct NTFSVolume: Identifiable, Equatable {
 
     public var deviceNode: String { "/dev/" + deviceIdentifier }
     /// Same fallback as the scripts: no volume name → use the device node name.
-    public var label: String { volumeName.isEmpty ? deviceIdentifier : volumeName }
+    /// They also reject names that can't safely be a folder in /Volumes.
+    public var label: String {
+        let unusable = volumeName.isEmpty || volumeName == "." || volumeName == ".." || volumeName.contains("/")
+            || volumeName.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        return unusable ? deviceIdentifier : volumeName
+    }
     /// Where ntfs-mount mounts it (`/Volumes/$label`).
     public var expectedMountPoint: String { "/Volumes/" + label }
 }
@@ -143,8 +148,10 @@ public enum VolumeScanner {
         volume.ignoredByAutowatch = ignored.contains(volume.label)
 
         let nativeMountPoint = info["MountPoint"] as? String ?? ""
-        if mounts.contains(where: { $0.isFuseT && $0.mountPoint == volume.expectedMountPoint }) {
-            volume.state = .readWrite(mountPoint: volume.expectedMountPoint)
+        if let ours = mounts.first(where: { $0.isFuseT && $0.mountPoint == volume.expectedMountPoint }) {
+            // ntfs-3g falls back to read-only when Windows left the volume unsafe.
+            volume.state = ours.options.contains("read-only") ? .mountedOther(mountPoint: ours.mountPoint)
+                                                              : .readWrite(mountPoint: ours.mountPoint)
         } else if !nativeMountPoint.isEmpty {
             let writable = info["WritableVolume"] as? Bool ?? false
             volume.state = writable ? .mountedOther(mountPoint: nativeMountPoint)

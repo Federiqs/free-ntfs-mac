@@ -20,8 +20,8 @@ struct MenuView: View {
 
             if let install = model.install, !install.cliInstalled {
                 setupNeeded("The command-line tools aren't installed yet.")
-            } else if model.install?.mountScriptHasMountPointFix == false {
-                setupNeeded("The installed ntfs-mount predates the 0.2.1 fix: mounts fail while macOS's read-only mount is present. Re-run install.sh.")
+            } else if model.install?.mountScriptIsCurrent == false {
+                setupNeeded("The installed ntfs-mount is older than 0.3.0, which fixes problems that could damage data. Re-run install.sh.")
             }
 
             Divider()

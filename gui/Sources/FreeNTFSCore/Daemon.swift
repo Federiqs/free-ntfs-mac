@@ -68,7 +68,7 @@ public struct MountAttempt: Equatable {
     public var finished: Date?
     public var outcome: Outcome
     /// ntfs-mount's own output for this attempt (on failure it prints the
-    /// last lines of /tmp/ntfs-mount.log), which the daemon's stdout captures.
+    /// last lines of /var/log/ntfs-mount.log), which the daemon's stdout captures.
     public var details: [String]
 
     public init(label: String, device: String, started: Date, finished: Date?,
@@ -89,19 +89,18 @@ public struct MountAttempt: Equatable {
     }
 }
 
-/// Reads the log written by bin/ntfs-autowatch. Its messages are the script's
-/// own (Italian) strings; the markers below are copied from it verbatim, and a
+/// Reads the log written by bin/ntfs-autowatch. The markers below are copied from it verbatim, and a
 /// unit test checks they still appear in bin/ntfs-autowatch.
 public enum AutowatchLog {
-    public static let attemptMarker = ": rilevato, lo monto in scrittura..."
-    public static let successMarker = ": OK, scrivibile su "
-    public static let failureMarker = ": montaggio fallito, "
-    public static let startMarker = "ntfs-autowatch avviato ("
+    public static let attemptMarker = ": detected, mounting it read-write..."
+    public static let successMarker = ": OK, writable at "
+    public static let failureMarker = ": not mounted read-write; "
+    public static let startMarker = "ntfs-autowatch started ("
 
     private static let timestamped = try! NSRegularExpression(
         pattern: #"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$"#)
     private static let attemptLine = try! NSRegularExpression(
-        pattern: #"^(.*) \((/dev/\S+)\): rilevato, lo monto in scrittura\.\.\.$"#)
+        pattern: #"^(.*) \((/dev/\S+)\): detected, mounting it read-write\.\.\.$"#)
 
     static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -160,7 +159,7 @@ public enum AutowatchLog {
                 current = c
                 close()
             }
-            // Other timestamped lines ("già montato…", ignore-list notices)
+            // Other timestamped lines ("already mounted…", ignore-list notices)
             // aren't attempts.
         }
         close()
@@ -214,7 +213,7 @@ public enum FullDiskAccessEvidence: Equatable {
                 return .denied(label: last.label, at: at, evidence: line)
             }
             // The daemon log only keeps ntfs-mount's last 6 lines. If
-            // /tmp/ntfs-mount.log was written during this same attempt, it
+            // /var/log/ntfs-mount.log was written during this same attempt, it
             // has the full output.
             if let text = mountLog, let modified = mountLogModified,
                modified >= last.started.addingTimeInterval(-2),

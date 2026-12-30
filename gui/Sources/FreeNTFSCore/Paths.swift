@@ -23,7 +23,7 @@ public enum Paths {
     public static let ignoreFile = "/usr/local/etc/ntfs-autowatch.ignore"
     // Mirrors LOG in bin/ntfs-mount. Truncated on every run: it only ever
     // describes the most recent mount attempt, manual or automatic.
-    public static let mountLog = "/tmp/ntfs-mount.log"
+    public static let mountLog = "/var/log/ntfs-mount.log"
 
     /// System Settings → Privacy & Security → Full Disk Access.
     /// Checked on macOS 26.6: SecurityPrivacyExtension.appex declares

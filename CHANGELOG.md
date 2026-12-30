@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 — safety fixes
+
+If you use an earlier version, run `install.sh` again, then
+`ntfs-autowatch --enable` if auto-mount is on.
+
+- **`ntfs-mount` no longer runs `ntfsfix` before every mount.** On volumes that
+  Windows left hibernated or with Fast Startup it emptied the journal, which can
+  lose data. They now stay read-only unless you decide otherwise in Terminal.
+- **Answering `n` to "Mount it read-write?" works.** It used to mount anyway.
+- **Never unmounts a different disk** that has the same name as the NTFS volume.
+- **Names with special characters**, such as `Photos (2024)` or `C++`, are
+  recognised. Mounting twice could force-unmount them while in use, and
+  `ntfs-unmount` said they weren't mounted.
+- A read-only fallback is no longer reported as writable. After a failed mount the
+  volume is given back to macOS, read-only.
+- A volume name can't move the mount point out of `/Volumes`.
+- The log is in `/var/log/ntfs-mount.log`. In `/tmp`, another program could make
+  root overwrite a file of its choice.
+- `ntfs-mount` and `ntfs-unmount` return an error status when they fail.
+- All messages are in English.
+- New `tests/run.sh`, and automatic checks on GitHub.
+- Checked with ntfs-3g and FUSE-T on disk images, not yet on a real drive.
+
 ## Unreleased — FreeNTFS menu-bar app (`gui/`)
 
 - New SwiftUI menu-bar app, a front end for the existing scripts with no

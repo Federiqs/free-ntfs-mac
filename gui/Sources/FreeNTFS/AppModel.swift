@@ -96,7 +96,7 @@ final class AppModel: ObservableObject {
     var hasProblem: Bool {
         if case .denied = snapshot.fullDiskAccess { return true }
         if snapshot.daemon.plistInstalled && !snapshot.daemon.isRunning { return true }
-        if install?.mountScriptHasMountPointFix == false { return true }
+        if install?.mountScriptIsCurrent == false { return true }
         return false
     }
 
@@ -272,7 +272,7 @@ final class AppModel: ObservableObject {
         let tail = attempt.details.suffix(6).joined(separator: "\n")
         return Banner(kind: .failure, title: "The service failed to mount \(attempt.label)",
                       detail: (tail.isEmpty ? "" : tail + "\n\n")
-                        + "Full details: /tmp/ntfs-mount.log, and FUSE-T's own log at /var/root/Library/Logs/fuse-t/fuse-t.log (readable with sudo).")
+                        + "Full details: \(Paths.mountLog), and FUSE-T's own log at /var/root/Library/Logs/fuse-t/fuse-t.log (readable with sudo).")
     }
 
     /// The manual path: Terminal + ntfs-mount's own sudo re-exec.

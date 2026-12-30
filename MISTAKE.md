@@ -109,10 +109,35 @@ that's already been tried and found broken.
   set is extremely common in practice** (improper eject, hibernation,
   power loss) and makes ntfs-3g flatly refuse a read-write mount with an
   error that reads like a permissions problem
-  ("The NTFS partition is in an unsafe state..."). Always run
-  `ntfsfix --clear-dirty` before mounting — it's safe and a no-op on an
-  already-clean volume, so there's no reason not to run it
-  unconditionally.
+  ("The NTFS partition is in an unsafe state..."). Up to
+  0.2.1 we ran `ntfsfix --clear-dirty` before every mount, believing it was
+  safe. **It isn't**, see the next entry.
+
+- **Running `ntfsfix` before every mount removes the protection exactly where
+  it matters.** Checked on NTFS images with ntfs-3g 2026.9.28:
+
+  | Volume | ntfs-3g alone | ntfsfix first |
+  |---|---|---|
+  | Clean, or only the dirty flag set | mounts read-write | no difference |
+  | Journal not closed (drive not ejected) | repairs it, mounts read-write | not needed |
+  | "Metadata kept in Windows cache" (Fast Startup, or pulled while writing) | read-only, image unchanged | empties the journal, then mounts read-write: unfinished changes are lost |
+  | Windows hibernated on it | read-only, image unchanged | empties the journal, marks the volume dirty, *then* gives up |
+
+  So since 0.3.0 `ntfs-mount` runs ntfs-3g alone, and offers `ntfsfix` only in
+  the third case, in a terminal, after explaining what can be lost. It also
+  has to check for `read-only` in the `mount` output: ntfs-3g falls back to a
+  read-only mount, which the old check reported as writable.
+
+- **`read` inside `while read … done < <(…)` reads from the list, not from the
+  keyboard.** The "Mount it read-write? [Y/n]" question took the next device
+  name as its answer, or an empty line, which meant yes: answering `n` never
+  worked. Read the list first, then loop.
+
+- **Volume names are not patterns, and not unique.** `grep -E "on $1 \("`
+  didn't recognise `Photos (2024)` or `C++` as mounted, so a second
+  `ntfs-mount` force-unmounted a volume in use. And `umount -f
+  "/Volumes/$label"` could unmount a different disk with the same name.
+  Compare names as plain text, and only unmount what belongs to the device.
 
 - **Don't blindly `diskutil unmount <device>` as a "just in case" step
   before every mount attempt without first checking whether something is

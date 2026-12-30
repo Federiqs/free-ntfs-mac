@@ -62,6 +62,18 @@ final class VolumeScannerTests: XCTestCase {
         XCTAssertEqual(v?.size, 2_000_153_477_120)
     }
 
+    func testReadOnlyFuseTMountIsNotReadWrite() {
+        let mounts = [MountEntry(source: "fuse-t:/Disk2", mountPoint: "/Volumes/Disk2", options: ["nfs", "read-only"])]
+        let v = VolumeScanner.volume(fromInfo: info(), mounts: mounts, ignored: [])
+        XCTAssertEqual(v?.state, .mountedOther(mountPoint: "/Volumes/Disk2"))
+    }
+
+    func testNamesThatCannotBeAFolderFallBackToTheDevice() {
+        for name in ["../etc", "..", "a\nb"] {
+            XCTAssertEqual(VolumeScanner.volume(fromInfo: info(name: name), mounts: [], ignored: [])?.label, "disk15s2")
+        }
+    }
+
     func testNativeReadOnly() {
         let v = VolumeScanner.volume(fromInfo: info(mountPoint: "/Volumes/Disk2"), mounts: [], ignored: [])
         XCTAssertEqual(v?.state, .readOnlyNative(mountPoint: "/Volumes/Disk2"))
@@ -132,38 +144,38 @@ final class DaemonTests: XCTestCase {
 }
 
 final class AutowatchLogTests: XCTestCase {
-    // Excerpt of a real /var/log/ntfs-autowatch.log: first a Full Disk Access
+    // Excerpt of a real /var/log/ntfs-autowatch.log, translated: first a Full Disk Access
     // failure, then the 0.2.1 mount-point bug (ntfs-3g "successful", mount
     // failed), then a success after both were fixed.
     let realLog = """
-    2026-11-14 18:10:01 ntfs-autowatch avviato (controllo ogni 3s).
-    2026-11-14 18:10:08 Disk2 (/dev/disk15s2): già montato in scrittura su /Volumes/Disk2 — nessuna azione.
-    2026-11-14 18:11:56 Disk2 (/dev/disk15s2): rilevato, lo monto in scrittura...
-      -> Monto /dev/disk15s2 (Disk2) su /Volumes/Disk2 in scrittura...
-      Montaggio di Disk2 fallito. Dettagli in /tmp/ntfs-mount.log:
+    2026-11-14 18:10:01 ntfs-autowatch started (checking every 3s).
+    2026-11-14 18:10:08 Disk2 (/dev/disk15s2): already mounted read-write at /Volumes/Disk2 — nothing to do.
+    2026-11-14 18:11:56 Disk2 (/dev/disk15s2): detected, mounting it read-write...
+      -> Mounting /dev/disk15s2 (Disk2) read-write at /Volumes/Disk2...
+      Mounting Disk2 failed. Details in /var/log/ntfs-mount.log:
     Error opening '/dev/disk15s2': Operation not permitted
     Failed to mount '/dev/disk15s2': Operation not permitted
     The NTFS partition is in an unsafe state. Please resume and shutdown
     Windows fully (no hibernation or fast restarting), or mount the volume
     read-only with the 'ro' mount option.
     ntfs-3g exit status: 14
-    2026-11-14 18:12:03 Disk2: montaggio fallito, non riprovo finché il disco non viene ricollegato. Dettagli in /tmp/ntfs-mount.log
-    2026-11-14 18:20:49 Disk2 (/dev/disk15s2): rilevato, lo monto in scrittura...
-      -> Monto /dev/disk15s2 (Disk2) su /Volumes/Disk2 in scrittura...
-      Montaggio di Disk2 fallito. Dettagli in /tmp/ntfs-mount.log:
+    2026-11-14 18:12:03 Disk2: not mounted read-write; no retry until the drive is reconnected. Details in /var/log/ntfs-mount.log
+    2026-11-14 18:20:49 Disk2 (/dev/disk15s2): detected, mounting it read-write...
+      -> Mounting /dev/disk15s2 (Disk2) read-write at /Volumes/Disk2...
+      Mounting Disk2 failed. Details in /var/log/ntfs-mount.log:
     Mounting volume... OK
     Processing of $MFT and $MFTMirr completed successfully.
     Checking the alternate boot sector... OK
     NTFS volume version is 3.1.
     NTFS partition /dev/disk15s2 was processed successfully.
     ntfs-3g exit status: 0
-    2026-11-14 18:20:59 Disk2: montaggio fallito, non riprovo finché il disco non viene ricollegato. Dettagli in /tmp/ntfs-mount.log
-    2026-11-14 19:32:39 ntfs-autowatch avviato (controllo ogni 3s).
-    2026-11-14 19:32:45 Disk2 (/dev/disk15s2): rilevato, lo monto in scrittura...
-      -> Monto /dev/disk15s2 (Disk2) su /Volumes/Disk2 in scrittura...
-      OK: Disk2 è ora scrivibile su /Volumes/Disk2
-    2026-11-14 19:32:51 Disk2: OK, scrivibile su /Volumes/Disk2.
-    2026-11-14 19:46:09 Disk2 (/dev/disk15s2): già montato in scrittura su /Volumes/Disk2 — nessuna azione.
+    2026-11-14 18:20:59 Disk2: not mounted read-write; no retry until the drive is reconnected. Details in /var/log/ntfs-mount.log
+    2026-11-14 19:32:39 ntfs-autowatch started (checking every 3s).
+    2026-11-14 19:32:45 Disk2 (/dev/disk15s2): detected, mounting it read-write...
+      -> Mounting /dev/disk15s2 (Disk2) read-write at /Volumes/Disk2...
+      OK: Disk2 is now writable at /Volumes/Disk2
+    2026-11-14 19:32:51 Disk2: OK, writable at /Volumes/Disk2.
+    2026-11-14 19:46:09 Disk2 (/dev/disk15s2): already mounted read-write at /Volumes/Disk2 — nothing to do.
     """
 
     private func lines(_ n: Int) -> String {
@@ -207,7 +219,7 @@ final class AutowatchLogTests: XCTestCase {
         let attempt = s.latestAttempt!
         let mountLog = "--- … ---\nAttempting to correct errors... Error opening '/dev/disk15s2': Operation not permitted\n"
         guard case .denied = FullDiskAccessEvidence.assess(s, mountLog: mountLog, mountLogModified: attempt.started.addingTimeInterval(3)) else {
-            return XCTFail("expected .denied from the matching /tmp/ntfs-mount.log")
+            return XCTFail("expected .denied from the matching ntfs-mount.log")
         }
         // Written long after (a later manual run): not evidence for this attempt.
         guard case .failedOtherReason = FullDiskAccessEvidence.assess(s, mountLog: mountLog, mountLogModified: attempt.started.addingTimeInterval(3600)) else {
@@ -236,15 +248,17 @@ final class AutowatchLogTests: XCTestCase {
 }
 
 final class InstallTests: XCTestCase {
-    func testRepositoryNtfsMountHasTheFix() throws {
+    func testRepositoryNtfsMountIsCurrent() throws {
         let script = try String(contentsOf: repoRoot.appendingPathComponent("bin/ntfs-mount"), encoding: .utf8)
-        XCTAssertEqual(InstallInspector.hasMountPointFix(script), true)
+        XCTAssertEqual(InstallInspector.isCurrentMountScript(script), true)
     }
 
     func testOldOrderingIsDetected() {
         let old = "mkdir -p \"$mountpoint\"\ndiskutil unmount \"$device\" 2>/dev/null\n"
-        XCTAssertEqual(InstallInspector.hasMountPointFix(old), false)
-        XCTAssertNil(InstallInspector.hasMountPointFix("#!/bin/bash\necho unrelated\n"))
+        XCTAssertEqual(InstallInspector.isCurrentMountScript(old), false)
+        let unsafe = "diskutil unmount \"$device\"\nmkdir -p \"$mountpoint\"\nntfsfix --clear-dirty\n"
+        XCTAssertEqual(InstallInspector.isCurrentMountScript(unsafe), false)
+        XCTAssertNil(InstallInspector.isCurrentMountScript("#!/bin/bash\necho unrelated\n"))
     }
 }
 

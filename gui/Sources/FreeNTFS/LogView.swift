@@ -40,7 +40,7 @@ struct LogView: View {
             }
 
             HStack {
-                Text("The service's messages come from the scripts themselves, in Italian.")
+                Text("The service's messages come from the scripts themselves.")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Reveal in Finder") {

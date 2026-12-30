@@ -18,8 +18,8 @@ open gui/build/FreeNTFS.app      # or copy it to /Applications first
 
 The app bundles a copy of `install.sh`, `bin/` and `patches/` from the
 checkout it was built from, so its "Run install.sh" button installs exactly
-those scripts. It's ad-hoc signed: it runs on the Mac that built it; on
-another Mac, Gatekeeper wants a right-click → Open the first time.
+those scripts. It's ad-hoc signed, for the Mac that built it. On another Mac,
+build it there: macOS blocks downloaded apps that aren't notarized.
 
 Tests (parsing, privilege-path command building, quoting) and two
 development modes that don't open any UI or run anything privileged:
@@ -58,10 +58,9 @@ avoids it. `build-app.sh` already does this.
   - any other failure is reported as "failed, not a permission error in
     the log";
   - no attempt yet means "not verified yet".
-- **The two logs** (`/var/log/ntfs-autowatch.log`, `/tmp/ntfs-mount.log`),
+- **The two logs** (`/var/log/ntfs-autowatch.log`, `/var/log/ntfs-mount.log`),
   live.
-- A warning if the installed `ntfs-mount` predates the 0.2.1 mount-point
-  fix.
+- A warning if the installed `ntfs-mount` predates the 0.3.0 safety fixes.
 
 ## What the buttons run, and why that way
 
@@ -87,13 +86,13 @@ that attempt.
 ## What's tested and what isn't
 
 **Verified:**
-- `swift test`: 27 tests. They cover:
+- `swift test`: 29 tests. They cover:
   - `mount` / `diskutil` / `launchctl print` parsing;
   - the log parser, against an excerpt of the real daemon log (Full
     Disk Access failure, then the mount-point bug, then success);
   - that the log markers and paths the app relies on still appear in
     `bin/ntfs-autowatch` and `bin/ntfs-mount`;
-  - the 0.2.1-fix detector;
+  - the outdated-script detector;
   - shell + AppleScript quoting, round-tripped through `osascript` (without
     elevation) with quotes, `$`, backticks and backslashes;
   - `bash -n` on the generated Terminal scripts, including the Terminal-based
@@ -127,7 +126,7 @@ that attempt.
 
 Every one of these was checked two ways: the app's own banner, and an
 independent command (`mount`, `ls /Library/LaunchDaemons`) run outside the
-app. Nothing in this first version is still unverified.
+app. These live checks were made with the scripts as they were before 0.3.0.
 
 ## Not in this first version
 
@@ -136,6 +135,5 @@ app. Nothing in this first version is still unverified.
 - **No per-volume mount through the daemon.** Restarting the service mounts
   every eligible volume. A per-volume request would need a change to
   `ntfs-autowatch` itself, which is verified on real hardware as it is.
-- **No launch-at-login toggle, no localization** (the UI is English; the
-  service's own log messages stay in Italian, as the scripts write them), no
+- **No launch-at-login toggle, no localization**, no
   notarized download.

@@ -40,7 +40,7 @@ struct SetupView: View {
 
     private var installStatus: StepStatus {
         guard let i = model.install else { return .unverified }
-        if i.mountScriptHasMountPointFix == false { return .problem }
+        if i.mountScriptIsCurrent == false { return .problem }
         return i.cliInstalled ? .done : .todo
     }
 
@@ -121,9 +121,9 @@ private struct InstallStep: View {
                 Check(ok: i.missingTools.isEmpty,
                       text: i.missingTools.isEmpty ? "ntfsfix, ntfs-mount, ntfs-unmount, ntfs-autowatch in \(Paths.binDir)"
                                                    : "Missing from \(Paths.binDir): " + i.missingTools.joined(separator: ", "))
-                if let fix = i.mountScriptHasMountPointFix {
-                    Check(ok: fix, text: fix ? "ntfs-mount includes the 0.2.1 mount-point fix"
-                                             : "ntfs-mount is older than 0.2.1: mounts fail while macOS's read-only mount is present. Re-run install.sh.")
+                if let fix = i.mountScriptIsCurrent {
+                    Check(ok: fix, text: fix ? "ntfs-mount includes the 0.3.0 safety fixes"
+                                             : "ntfs-mount is older than 0.3.0, which fixes problems that could damage data. Re-run install.sh.")
                 }
                 if !i.scriptsDifferingFromBundle.isEmpty {
                     Text("Note: the installed \(i.scriptsDifferingFromBundle.joined(separator: ", ")) differ from the copy bundled with this app. Re-running install.sh installs the bundled copy.")

@@ -2,8 +2,10 @@
 # ntfs-unmount — safely unmount an NTFS volume mounted read-write by ntfs-mount.
 #
 # Usage:
-#   ntfs-unmount /Volumes/NomeDisco
+#   ntfs-unmount /Volumes/DriveName
 #   ntfs-unmount -a              Unmount every ntfs-3g/FUSE-T NTFS mount found
+#
+# Exit status: 0 if everything asked for is unmounted, 1 if not.
 #
 # Just run it — it re-execs itself with sudo and asks for your password once.
 
@@ -13,38 +15,59 @@ if [ "$(id -u)" -ne 0 ]; then
   exec sudo "$0" "$@"
 fi
 
-is_mounted_rw() { mount | grep -qE "^fuse-t:.* on $1 \("; }
+# --- Shared with the other scripts (each one is installed on its own) ------
+# Prints the options of the FUSE-T mount at exactly this path; fails if there
+# is none. Compared as plain text: names like "Photos (2024)" or "C++" are
+# not patterns.
+fuse_mount_options() { mount_options "fuse-t:" "$1"; }
+mount_options() { # mount_options <start of the source, "" for any> <path>
+  mount | SRC="$1" MP="$2" awk '
+    BEGIN { src = ENVIRON["SRC"]; want = " on " ENVIRON["MP"] }
+    !found && substr($0, 1, length(src)) == src && match($0, / \([^()]*\)$/) {
+      opts = substr($0, RSTART + 2, RLENGTH - 3)
+      rest = substr($0, 1, RSTART - 1)
+      if (length(rest) >= length(want) &&
+          substr(rest, length(rest) - length(want) + 1) == want) { print opts; found = 1 }
+    }
+    END { exit !found }'
+}
+# ---------------------------------------------------------------------------
 
 unmount_one() {
-  local mountpoint="$1"
+  local mountpoint="${1%/}" message
 
-  if ! is_mounted_rw "$mountpoint"; then
-    echo "$mountpoint non risulta montato in scrittura — nessuna azione."
-    return 0
+  if ! fuse_mount_options "$mountpoint" >/dev/null; then
+    echo "$mountpoint is not a volume mounted by ntfs-mount — nothing done." >&2
+    return 1
   fi
 
-  echo "Smonto $mountpoint..."
-  if umount -f "$mountpoint" 2>/tmp/ntfs-unmount.log; then
-    echo "  OK: smontato."
+  echo "Unmounting $mountpoint..."
+  # -f is needed even when nothing is open (see MISTAKE.md), so write out
+  # pending data first.
+  sync
+  if message=$(umount -f "$mountpoint" 2>&1); then
+    echo "  OK: unmounted."
   else
-    echo "  Smontaggio di $mountpoint fallito (ci sono file aperti?)." >&2
-    cat /tmp/ntfs-unmount.log >&2
+    echo "  Unmounting $mountpoint failed (are any files open?)." >&2
+    printf '%s\n' "$message" >&2
+    return 1
   fi
 }
 
 if [ "${1:-}" = "-a" ]; then
   found=0
-  while read -r mp; do
+  failed=0
+  while IFS= read -r mp; do
     [ -z "$mp" ] && continue
     found=1
-    unmount_one "$mp"
-  done < <(mount | awk -F' on | \\(' '/^fuse-t:/ {print $2}')
-  [ "$found" -eq 0 ] && echo "Nessun volume NTFS scrivibile attualmente montato."
-  exit 0
+    unmount_one "$mp" || failed=1
+  done < <(mount | sed -n 's/^fuse-t:.* on \(\/.*\) ([^()]*)$/\1/p')
+  [ "$found" -eq 0 ] && echo "No writable NTFS volumes are mounted."
+  exit "$failed"
 fi
 
 if [ $# -lt 1 ]; then
-  echo "Uso: ntfs-unmount /Volumes/NomeDisco   oppure   ntfs-unmount -a" >&2
+  echo "Usage: ntfs-unmount /Volumes/DriveName   or   ntfs-unmount -a" >&2
   exit 1
 fi
 

@@ -12,7 +12,7 @@ if args.contains("--status") {
     print(SystemSnapshot.capture().report)
     let i = InstallInspector.current(bundledCLI: cli)
     print("Install: cliInstalled=\(i.cliInstalled) fuseT=\(i.fuseT) ntfs3g=\(i.ntfs3gVersion ?? "not runnable") "
-          + "missing=\(i.missingTools) mountPointFix=\(i.mountScriptHasMountPointFix.map(String.init) ?? "unknown") "
+          + "missing=\(i.missingTools) mountPointFix=\(i.mountScriptIsCurrent.map(String.init) ?? "unknown") "
           + "xcodeCLT=\(i.xcodeCommandLineTools) brew=\(i.homebrewPath ?? "none") "
           + "differFromBundle=\(i.scriptsDifferingFromBundle)")
     print("Go-nfsv4 real file: \(Paths.resolvedGoNFSv4() ?? "not found")")

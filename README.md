@@ -1,8 +1,19 @@
 # free-ntfs-mac
 
-Free, open-source read-write NTFS support for macOS — no kernel extension,
-no Reduced Security mode, no SIP changes, no paid driver (Paragon, Tuxera
-NTFS for Mac, etc.).
+Free read-write NTFS support for macOS, without a kernel extension, Reduced
+Security or changes to SIP. Command line and menu-bar app.
+
+<p align="center"><img src="docs/images/menu.png" width="370" alt="The FreeNTFS menu: a drive called Passport is mounted read-write, with buttons to open and unmount it"></p>
+
+The scripts and the app are open source (GPLv2), and so is ntfs-3g, the driver
+that does the work. [FUSE-T](https://github.com/macos-fuse-t/fuse-t), which
+`install.sh` installs through Homebrew, has its own license: it is **free for
+non-commercial use only**.
+
+> **Before you use it:** this writes to your drive through a third-party
+> driver. Keep a backup of anything you can't lose, and unmount with
+> `ntfs-unmount` before unplugging. See [When Windows left the drive in an
+> unsafe state](#when-windows-left-the-drive-in-an-unsafe-state).
 
 macOS can **read** NTFS drives out of the box, but mounts them **read-only**
 by default (via Apple's own FSKit NTFS implementation). This project gives
@@ -14,21 +25,26 @@ lower your Mac's security settings.
 
 ## Why this exists
 
-The usual free option (macFUSE + ntfs-3g) still ships a kernel extension on
-Apple Silicon, which means booting into Recovery Mode and lowering System
-Integrity Protection just to approve it. FUSE-T avoids that entirely by
-implementing FUSE through a userspace NFS loopback server. This repo wires
-ntfs-3g up to build against FUSE-T instead, with the install-path patches
-and helper scripts needed to make it actually usable day to day.
+The usual free option is ntfs-3g on macFUSE. By default macFUSE mounts through a
+kernel extension, and on Apple Silicon that means going into Recovery and
+choosing Reduced Security to approve it. (macFUSE also has a newer
+[FSKit backend](https://macfuse.github.io/2025/10/30/macfuse-5.1.0.html) without a
+kernel extension, but it isn't the default and needs libfuse 3.) FUSE-T avoids
+the kernel extension by serving the file system through a local NFS server. This
+repo builds ntfs-3g against it, with the install-path patches and helper scripts
+needed to make it usable day to day.
+
+It is a small set of scripts you can read in full. If you'd rather have a
+ready-made app, there are good ones, such as
+[NTFSTool](https://github.com/ntfstool/ntfstool), built on Apple's FSKit.
 
 ## What you get
 
 - `install.sh` — one command, installs everything (FUSE-T + a patched,
   properly-linked build of ntfs-3g) into `/usr/local`.
-- `ntfs-mount` — detects connected NTFS volumes and mounts them read-write.
-  Clears the Windows "unsafe shutdown" dirty flag automatically (very
-  common after an improper eject, hibernation, or power loss on Windows —
-  ntfs-3g otherwise refuses to mount read-write when it's set).
+- `ntfs-mount` — finds connected NTFS volumes and mounts them read-write,
+  after asking. Copes with drives that were simply not ejected, and refuses to
+  write where Windows may still have unsaved changes.
 - `ntfs-unmount` — the matching safe-unmount command.
 - `ntfs-autowatch` — optional, opt-in auto-mount: a small LaunchDaemon
   that mounts NTFS drives read-write as soon as you plug them in, no
@@ -52,7 +68,7 @@ and helper scripts needed to make it actually usable day to day.
 ## Install
 
 ```bash
-git clone https://github.com/<your-username>/free-ntfs-mac.git
+git clone https://github.com/Federiqs/free-ntfs-mac.git
 cd free-ntfs-mac
 ./install.sh
 ```
@@ -88,6 +104,19 @@ ntfs-unmount /Volumes/YourDriveName
 ntfs-unmount -a      # unmount every NTFS volume currently mounted read-write
 ```
 
+### When Windows left the drive in an unsafe state
+
+- **Not ejected properly:** ntfs-3g repairs the journal and mounts it. Nothing to
+  do.
+- **Fast Startup, or unplugged while Windows was writing:** Windows may have
+  changes it hasn't finished writing. `ntfs-mount` leaves the drive read-only and
+  says so. The safe fix is to connect it to that PC, let Windows start, and eject
+  it there. If you can't, `ntfs-mount` run in Terminal lets you clear the journal by
+  typing `clear`: those unfinished changes are lost and files can be damaged.
+- **Windows hibernated on the drive itself:** always left read-only.
+
+`-y` and auto-mount never clear anything.
+
 ### Auto-mount on plug-in (opt-in)
 
 ```bash
@@ -99,14 +128,14 @@ ntfs-autowatch --disable     # stop it; anything already mounted stays mounted
 that runs as root, starts at boot, and checks `diskutil list` every 3
 seconds. When an NTFS volume appears, it waits 5 seconds for macOS to finish
 its own read-only mount, then hands the device to `ntfs-mount` — the same
-dirty-flag clearing, settle delay and success polling you get by hand.
+safety checks, settle delay and success polling you get by hand.
 Log: `/var/log/ntfs-autowatch.log`.
 
 **One-time permission:** a background service doesn't inherit Terminal's
 disk access. Add `/usr/local/bin/ntfs-3g` and `/usr/local/bin/ntfsfix` under
 System Settings → Privacy & Security → Full Disk Access (drag them in from
 Finder, Go → Go to Folder…). Without that, every mount fails with
-`Operation not permitted` in `/tmp/ntfs-mount.log`. The verified working
+`Operation not permitted` in `/var/log/ntfs-mount.log`. The verified working
 setup also had FUSE-T's `go-nfsv4` added (its real file, not the
 `/usr/local/bin/go-nfsv4` symlink: `/Library/Application Support/fuse-t/bin/go-nfsv4-1.2.9`)
 — add that one too if the first two aren't enough; see MISTAKE.md.
@@ -121,7 +150,7 @@ asking. To stay out of your way:
 - **Volumes you never want touched** go in `/usr/local/etc/ntfs-autowatch.ignore`,
   one volume name per line (create the file with `sudo`).
 - **A failed mount is not retried** until the drive is reconnected — run
-  `ntfs-mount` by hand and check `/tmp/ntfs-mount.log`.
+  `ntfs-mount` by hand and check `/var/log/ntfs-mount.log`.
 
 `ntfs-autowatch --dry-run --once` (no root needed) shows what it would do
 with the drives connected right now, without mounting anything; drop
@@ -224,7 +253,16 @@ a comment next to `MOUNT_OPTS`, so you can try them on your own drive.
   Terminal window — or enable `ntfs-autowatch` once from one, after which
   mounting needs no terminal at all.
 
+- **Two connected NTFS drives with the same name** can't both be mounted: the
+  second is reported as already mounted. Rename one of them.
+- **On Intel Macs, Homebrew usually makes `/usr/local/bin` writable by your
+  user**, and auto-mount runs scripts from there as root. Any program running as
+  you could change them. Leave auto-mount off if that matters to you.
+
 ## Contributing / debugging
+
+`tests/run.sh` tests the scripts without root and without a real drive; the app has
+its own tests (`cd gui && swift test`).
 
 If something in the build or the mount flow isn't working, check
 [MISTAKE.md](MISTAKE.md) first — it documents every dead end we hit while
@@ -236,7 +274,7 @@ behavior) so you don't have to rediscover them.
 ```bash
 ntfs-autowatch --disable     # only if you enabled auto-mount
 sudo rm -f /usr/local/bin/{ntfs-3g,ntfs-3g.probe,lowntfs-3g,mkntfs,ntfsfix,ntfsinfo,ntfscluster,ntfsls,ntfscat,ntfscmp,ntfslabel,ntfsundelete,ntfsresize,ntfsclone,ntfscp,ntfs-mount,ntfs-unmount,ntfs-autowatch}
-sudo rm -f /usr/local/etc/ntfs-autowatch.ignore /var/log/ntfs-autowatch.log
+sudo rm -f /usr/local/etc/ntfs-autowatch.ignore /var/log/ntfs-autowatch.log /var/log/ntfs-mount.log
 sudo rm -f /usr/local/lib/libntfs-3g*
 brew uninstall --cask fuse-t
 ```

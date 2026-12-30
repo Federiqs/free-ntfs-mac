@@ -22,7 +22,7 @@ enum SnapshotRenderer {
         let freshInstall = InstallStatus(xcodeCommandLineTools: true, homebrewPath: "/opt/homebrew/bin/brew",
                                          fuseT: false, ntfs3gRuns: false, ntfs3gVersion: nil,
                                          missingTools: InstallStatus.requiredTools,
-                                         mountScriptHasMountPointFix: nil, scriptsDifferingFromBundle: [])
+                                         mountScriptIsCurrent: nil, scriptsDifferingFromBundle: [])
         var fresh = SystemSnapshot.empty
         fresh.volumes = [roVolume]
         fresh.capturedAt = Date()
@@ -39,7 +39,17 @@ enum SnapshotRenderer {
         stopped.fullDiskAccess = .untested
         stopped.log.attempts = []
 
+        // Invented data only: this is the picture in docs/images.
+        let ready = InstallStatus(xcodeCommandLineTools: true, homebrewPath: "/opt/homebrew/bin/brew",
+                                  fuseT: true, ntfs3gRuns: true, ntfs3gVersion: "ntfs-3g",
+                                  missingTools: [], mountScriptIsCurrent: true, scriptsDifferingFromBundle: [])
+        var mounted = fresh
+        mounted.volumes[0].state = .readWrite(mountPoint: "/Volumes/Passport")
+        mounted.daemon = denied.daemon
+        mounted.fullDiskAccess = .working(label: "Passport", at: attemptDate)
+
         let scenarios: [(String, SystemSnapshot, InstallStatus, Banner?)] = [
+            ("mounted", mounted, ready, nil),
             ("live", live, liveInstall, nil),
             ("fresh-mac", fresh, freshInstall, nil),
             ("fda-denied", denied, liveInstall,
